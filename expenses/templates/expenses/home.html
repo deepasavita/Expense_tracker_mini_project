@@ -1,0 +1,259 @@
+
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Expense Tracker</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+
+<body class="bg-light">
+
+<div class="container mt-5">
+
+    <h2 class="text-center mb-4">My Expense Tracker</h2>
+
+    <!-- Dashboard -->
+    <div class="row text-center">
+        <div class="col-md-4">
+            <div class="card p-3 text-success">
+                <h5>Income</h5>
+                <h3>₹{{ income }}</h3>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card p-3 text-danger">
+                <h5>Expenses</h5>
+                <h3>₹{{ expense }}</h3>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card p-3 text-primary">
+                <h5>Balance</h5>
+                <h3>₹{{ balance }}</h3>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Transaction -->
+    <h4 class="mt-5 mb-3">Add Transaction</h4>
+
+    <form method="POST" class="card p-4">
+        {% csrf_token %}
+
+        <input name="title" class="form-control mb-3"
+               placeholder="Transaction Title" required>
+
+        <input name="amount" type="number" step="0.01"
+               class="form-control mb-3"
+               placeholder="Amount" required>
+
+        <select name="transaction_type" class="form-select mb-3">
+            <option value="Expense">Expense</option>
+            <option value="Income">Income</option>
+        </select>
+
+        <input name="category" class="form-control mb-3"
+               placeholder="Category (Food, Salary etc.)" required>
+
+        <input name="date" type="date"
+               class="form-control mb-3" required>
+
+        <textarea name="description" class="form-control mb-3"
+                  placeholder="Description"></textarea>
+
+        <button type="submit" class="btn btn-primary">
+            Save Transaction
+        </button>
+    </form>
+
+    <!-- Excel Import -->
+    <h4 class="mt-5 mb-3">Import Bank Statement</h4>
+
+    <form method="POST" action="{% url 'import_statement' %}"
+          enctype="multipart/form-data" class="card p-4">
+
+        {% csrf_token %}
+
+        <input type="file" name="file" accept=".xlsx"
+               class="form-control mb-3" required>
+
+        <button type="submit" class="btn btn-success">
+            Import Excel
+        </button>
+    </form>
+
+    <!-- Category Summary -->
+    <h4 class="mt-5 mb-3">Category-wise Expenses</h4>
+
+    <div class="card p-3">
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th>Category</th>
+                    <th>Total Spent</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for item in category_summary %}
+                <tr>
+                    <td>{{ item.category }}</td>
+                    <td class="text-danger">₹{{ item.total }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="2" class="text-center">
+                        No expenses available
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Monthly Summary -->
+    <h4 class="mt-5 mb-3">Monthly Summary</h4>
+
+    <div class="card p-3">
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th>Month</th>
+                    <th>Income</th>
+                    <th>Expenses</th>
+                    <th>Savings</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for item in monthly_summary %}
+                <tr>
+                    <td>{{ item.date__month }}/{{ item.date__year }}</td>
+                    <td class="text-success">₹{{ item.income|default:0 }}</td>
+                    <td class="text-danger">₹{{ item.expense|default:0 }}</td>
+                    <td class="text-primary">₹{{ item.savings }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="4" class="text-center">
+                        No monthly data available
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Monthly Chart -->
+    <h4 class="mt-5 mb-3">Monthly Income vs Expenses</h4>
+
+    <div class="card p-3">
+        <canvas id="monthlyChart"></canvas>
+    </div>
+
+    <!-- Transaction History -->
+    <h4 class="mt-5 mb-3">Transaction History</h4>
+
+    <div class="card p-3">
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th>Title</th>
+                    <th>Category</th>
+                    <th>Type</th>
+                    <th>Amount</th>
+                    <th>Date</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for item in expenses %}
+                <tr>
+                    <td>{{ item.title }}</td>
+                    <td>{{ item.category }}</td>
+                    <td>{{ item.transaction_type }}</td>
+                    <td>₹{{ item.amount }}</td>
+                    <td>{{ item.date }}</td>
+                    <td>
+                        <a href="{% url 'edit_transaction' item.id %}"
+                           class="btn btn-warning btn-sm">Edit</a>
+
+                        <form method="POST"
+                              action="{% url 'delete_transaction' item.id %}"
+                              class="d-inline">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-danger btn-sm">
+                                Delete
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center">
+                        No transactions yet
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+const labels = [
+    {% for item in monthly_summary %}
+        "{{ item.date__month }}/{{ item.date__year }}",
+    {% endfor %}
+];
+
+const incomeData = [
+    {% for item in monthly_summary %}
+        {{ item.income|default:0 }},
+    {% endfor %}
+];
+
+const expenseData = [
+    {% for item in monthly_summary %}
+        {{ item.expense|default:0 }},
+    {% endfor %}
+];
+
+new Chart(document.getElementById('monthlyChart'), {
+    type: 'bar',
+    data: {
+        labels: labels,
+        datasets: [
+            {
+                label: 'Income',
+                data: incomeData,
+                backgroundColor: '#198754'
+            },
+            {
+                label: 'Expenses',
+                data: expenseData,
+                backgroundColor: '#dc3545'
+            }
+        ]
+    },
+    options: {
+        responsive: true,
+        scales: {
+            y: {
+                beginAtZero: true
+            }
+        }
+    }
+});
+</script>
+
+</body>
+</html>
